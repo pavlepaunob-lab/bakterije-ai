@@ -21,6 +21,7 @@ from treniraj_cnn import GENOMI, VRSTE, Mreza  # noqa: E402
 
 PORT = 8765
 MAX_DUZINA = 20000
+KOREN = OVDE.parent
 
 paket = torch.load(OVDE / "model_cnn.pt", map_location="cpu")
 NAZIVI = paket["vrste"]
@@ -35,6 +36,61 @@ for folder in VRSTE.values():
     TEST.append([d for d in delovi if len(d) > 5000])
 IMA_GENOME = all(TEST)
 RNG = np.random.default_rng()
+
+
+def _ucitaj_dodatne():
+    """Modeli iz druga dva projekta; ako nisu istrenirani, ti delovi stranice se ne nude."""
+    gen = molekul = None
+    try:
+        import joblib
+        sys.path.insert(0, str(KOREN / "model_rezistencija"))
+        paket = joblib.load(KOREN / "model_rezistencija" / "model_rezistencija.joblib")
+        from treniraj_rezistenciju import osobine_proteina
+        gen = (paket["model"], paket["klase"], osobine_proteina)
+    except Exception as greska:
+        print(f"  (model gena rezistencije nije ucitan: {greska})")
+    try:
+        import joblib
+        from rdkit import Chem, RDLogger
+        RDLogger.DisableLog("rdApp.*")
+        sys.path.insert(0, str(KOREN / "model_lekovi"))
+        paket = joblib.load(KOREN / "model_lekovi" / "model_aktivnosti.joblib")
+        from treniraj_aktivnost import osobine as osobine_molekula
+        molekul = (paket["model"], paket["prag_um"], osobine_molekula, Chem)
+    except Exception as greska:
+        print(f"  (model aktivnosti molekula nije ucitan: {greska})")
+    return gen, molekul
+
+
+GEN, MOLEKUL = _ucitaj_dodatne()
+PRIMERI_MOLEKULA = {
+    "ciprofloksacin": "OC(=O)c1cn(C2CC2)c3cc(N4CCNCC4)c(F)cc3c1=O",
+    "ampicilin": "CC1(C)SC2C(NC(=O)C(N)c3ccccc3)C(=O)N2C1C(=O)O",
+    "tetraciklin": "CC1c2cccc(O)c2C(=O)C3=C(O)C4(O)C(=O)C(C(N)=O)=C(O)C(N(C)C)C4CC13O",
+    "kofein": "Cn1cnc2c1c(=O)n(C)c(=O)n2C",
+    "glukoza": "OCC1OC(O)C(O)C(O)C1O",
+}
+
+
+def klasa_gena(sekvenca):
+    if GEN is None:
+        return {"greska": "Model gena rezistencije nije istreniran (treniraj_rezistenciju.py)."}
+    cista = "".join(c for c in sekvenca.upper() if c.isalpha())[:MAX_DUZINA]
+    if len(cista) < 150:
+        return {"greska": "Gen je prekratak: treba bar 150 slova."}
+    model, klase, f = GEN
+    p = model.predict_proba([f(cista)])[0].tolist()
+    return {"duzina": len(cista), "rezultat": [{"vrsta": k, "p": v} for k, v in zip(klase, p)]}
+
+
+def aktivnost(smiles):
+    if MOLEKUL is None:
+        return {"greska": "Model aktivnosti nije istreniran (treniraj_aktivnost.py)."}
+    model, prag, f, Chem = MOLEKUL
+    mol = Chem.MolFromSmiles(smiles.strip())
+    if mol is None:
+        return {"greska": "SMILES nije ispravan."}
+    return {"p": float(model.predict_proba([f(mol)])[0][1]), "prag": prag}
 
 
 def prepoznaj(sekvenca):
@@ -72,8 +128,8 @@ STRANICA = """<!doctype html>
  .tacno .ime{font-weight:700} .tacno .traka div{background:#1a7f37}
  #poruka{font-weight:600;margin:8px 0} .sitno{color:#6b7684;font-size:13px}
 </style></head><body>
-<h1>Koja je ovo bakterija?</h1>
-<p class="opis">Model iz komada DNK pogadja kojoj od sest bakterija pripada. Sve radi samo na tvom racunaru.</p>
+<h1>Igraonica: bakterije, geni otpornosti, molekuli</h1>
+<p class="opis">Tri modela iz biotehnologije na jednom mestu. Sve radi samo na tvom racunaru, nista se ne salje na internet.</p>
 
 <div class="kartica">
  <b>1. Igra: ti protiv modela</b>
@@ -91,6 +147,23 @@ STRANICA = """<!doctype html>
  <textarea id="sekv" placeholder="ATGC..."></textarea>
  <button onclick="pitaj(-1)">Pitaj model</button> <span class="sitno" id="info"></span>
  <div id="rez"></div>
+</div>
+
+<div class="kartica" id="kartica-gen">
+ <b>3. Gen otpornosti na antibiotike</b>
+ <p class="sitno">Nalepi DNK jednog gena; model pogadja na koju klasu antibiotika daje otpornost. Gene mozes uzeti iz fajla <code>model_rezistencija/podaci/AMR_CDS.fa</code>.</p>
+ <textarea id="gen" placeholder="ATGAGT..."></textarea>
+ <button onclick="pitajGen()">Pitaj model</button>
+ <div id="rezgen"></div>
+</div>
+
+<div class="kartica" id="kartica-mol">
+ <b>4. Da li molekul deluje protiv E. coli</b>
+ <p class="sitno">Unesi SMILES zapis molekula (nalazi se na stranici svakog jedinjenja u bazi PubChem) ili klikni na primer.</p>
+ <input id="smiles" style="width:100%;box-sizing:border-box;font-family:Consolas,monospace;font-size:13px;padding:8px;border:1px solid #c5ccd6;border-radius:6px" placeholder="CC1(C)SC2C(NC(=O)...">
+ <div id="primeri"></div>
+ <button onclick="pitajMol()">Pitaj model</button>
+ <div id="rezmol"></div>
 </div>
 
 <p class="sitno">Napomena: model zna samo ovih sest vrsta. Svaku drugu DNK ce svrstati u jednu od njih, cak i kad nije nijedna.</p>
@@ -124,6 +197,24 @@ async function pitaj(tacna){
     `<div class="red ${i===tacna?'tacno':''}"><div class="ime">${x.vrsta}${i===tacna?' (prava)':''}</div><div class="traka"><div style="width:${(x.p*100).toFixed(1)}%"></div></div><div class="pct">${(x.p*100).toFixed(1)} %</div></div>`).join('');
   return naj;
 }
+
+const PRIMERI = __PRIMERI__;
+document.getElementById('primeri').innerHTML = Object.keys(PRIMERI).map(n=>`<button onclick="document.getElementById('smiles').value=PRIMERI['${n}']">${n}</button>`).join('');
+function trake(r, cilj){
+  document.getElementById(cilj).innerHTML = r.sort((a,b)=>b.p-a.p).slice(0,6).map(x=>
+    `<div class="red"><div class="ime">${x.vrsta}</div><div class="traka"><div style="width:${(x.p*100).toFixed(1)}%"></div></div><div class="pct">${(x.p*100).toFixed(1)} %</div></div>`).join('');
+}
+async function pitajGen(){
+  const r = await (await fetch('/gen',{method:'POST',body:JSON.stringify({sekvenca:document.getElementById('gen').value})})).json();
+  if(r.greska){ document.getElementById('rezgen').textContent = r.greska; return; }
+  trake(r.rezultat, 'rezgen');
+}
+async function pitajMol(){
+  const r = await (await fetch('/molekul',{method:'POST',body:JSON.stringify({smiles:document.getElementById('smiles').value})})).json();
+  const c = document.getElementById('rezmol');
+  if(r.greska){ c.textContent = r.greska; return; }
+  c.innerHTML = `<div class="red"><div class="ime">verovatnoca da deluje (MIC &le; ${r.prag} &micro;M)</div><div class="traka"><div style="width:${(r.p*100).toFixed(1)}%"></div></div><div class="pct">${(r.p*100).toFixed(1)} %</div></div><p class="sitno">Procena modela, ne merenje.</p>`;
+}
 </script></body></html>"""
 
 
@@ -138,7 +229,10 @@ class Obrada(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlparse(self.path)
         if url.path == "/":
-            self._posalji(STRANICA.replace("__VRSTE__", json.dumps(NAZIVI)).encode("utf-8"), "text/html")
+            stranica = (STRANICA
+                        .replace("__VRSTE__", json.dumps(NAZIVI))
+                        .replace("__PRIMERI__", json.dumps(PRIMERI_MOLEKULA)))
+            self._posalji(stranica.encode("utf-8"), "text/html")
         elif url.path == "/nasumicno":
             q = parse_qs(url.query)
             try:
@@ -150,13 +244,19 @@ class Obrada(BaseHTTPRequestHandler):
             self.send_error(404)
 
     def do_POST(self):
-        if urlparse(self.path).path != "/prepoznaj":
+        put = urlparse(self.path).path
+        if put not in ("/prepoznaj", "/gen", "/molekul"):
             self.send_error(404)
             return
         n = min(int(self.headers.get("Content-Length", 0)), 200000)
         try:
-            sekvenca = str(json.loads(self.rfile.read(n) or b"{}").get("sekvenca", ""))
-            odgovor = prepoznaj(sekvenca)
+            telo = json.loads(self.rfile.read(n) or b"{}")
+            if put == "/prepoznaj":
+                odgovor = prepoznaj(str(telo.get("sekvenca", "")))
+            elif put == "/gen":
+                odgovor = klasa_gena(str(telo.get("sekvenca", "")))
+            else:
+                odgovor = aktivnost(str(telo.get("smiles", "")))
         except (ValueError, AttributeError):
             odgovor = {"greska": "Neispravan zahtev."}
         self._posalji(json.dumps(odgovor).encode("utf-8"), "application/json")
