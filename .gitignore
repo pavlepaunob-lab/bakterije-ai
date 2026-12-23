@@ -6,3 +6,8 @@ __pycache__/
 
 # Genomi su javni podaci sa NCBI-ja; preuzimaju se skriptom preuzmi_genome.py
 genomi/
+
+# Preuzeti podaci za modele lekova i rezistencije; vraca ih preuzmi_chembl.py / preuzmi_bazu.py
+model_lekovi/podaci/
+model_rezistencija/podaci/
+model_lekovi/preuzimanje.log
