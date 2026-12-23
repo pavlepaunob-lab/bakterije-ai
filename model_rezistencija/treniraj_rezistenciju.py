@@ -176,7 +176,7 @@ def main():
         print(f"  {' '.join(f'{v:7d}' for v in red)}   {k}")
 
     izlaz = OVDE / "model_rezistencija.joblib"
-    joblib.dump({"model": model, "klase": klase, "k": K_PROTEIN, "opis": "protein"}, izlaz)
+    joblib.dump({"model": model, "klase": klase, "k": K_PROTEIN, "opis": "protein"}, izlaz, compress=3)
     print(f"\nModel sacuvan: {izlaz}")
     print("(sacuvan je model nad proteinima, trenirani na podeli po familijama)")
 

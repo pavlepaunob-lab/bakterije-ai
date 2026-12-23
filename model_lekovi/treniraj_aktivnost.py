@@ -185,7 +185,7 @@ def main():
     ime, model, tacnost, auc = oceni("po skeletu molekula (postena)", trening_s, test_s)
 
     izlaz = OVDE / "model_aktivnosti.joblib"
-    joblib.dump({"model": model, "prag_um": PRAG_UM, "vrsta": ime}, izlaz)
+    joblib.dump({"model": model, "prag_um": PRAG_UM, "vrsta": ime}, izlaz, compress=3)
     print(f"\nSacuvan model: {ime}, AUC {auc:.3f} na podeli po skeletu")
     print(f"Fajl: {izlaz}")
 
