@@ -32,6 +32,16 @@ PODACI = OVDE / "podaci"
 sys.path.insert(0, str(OVDE.parent / "model_bakterije"))
 from kmer import kodiraj, ucitaj_fasta  # noqa: E402
 
+NIJE_REZISTENCIJA = "NIJE GEN REZISTENCIJE"
+OBICNI_GEN_FAJL = "ecoli_k12.gb"   # anotirani genom E. coli K-12, izvor obicnih gena
+BROJ_OBICNIH = 700                 # koliko obicnih gena ulazi kao protivprimeri
+# Obicni geni cije ime ili opis sadrzi nesto od ovoga se NE uzimaju, jer i u obicnoj
+# bakteriji postoje geni povezani sa otpornoscu (npr. efluks pumpe acrAB, mdfA).
+SUMNJIVE_RECI = ("resistance", "efflux", "beta-lactamase", "lactamase", "multidrug",
+                 "antibiotic", "drug", "acriflavine", "tetracycline", "macrolide",
+                 "aminoglycoside", "chloramphenicol", "fosfomycin", "bacitracin",
+                 "transporter", "mdt", "acr", "tol", "mar")
+
 K_DNK = 5                  # duzina k-mera u DNK
 K_PROTEIN = 3              # duzina k-mera aminokiselina
 NAJMANJE_FAMILIJA = 25     # klasa ulazi u model samo ako ima bar toliko razlicitih familija
@@ -90,6 +100,34 @@ def osobine_proteina(sekvenca):
     return np.sqrt(b / uk) if uk > 0 else b
 
 
+def obicni_geni(rng):
+    """Geni iz E. coli K-12 koji nemaju veze sa otpornoscu: protivprimeri za model.
+
+    Bez njih model svaki uneseni gen gura u neku klasu antibiotika, jer drugu
+    mogucnost nije ni video.
+    """
+    from Bio import SeqIO
+    put = PODACI / OBICNI_GEN_FAJL
+    if not put.exists():
+        print(f"  (nema {OBICNI_GEN_FAJL}, model radi bez klase '{NIJE_REZISTENCIJA}')")
+        return []
+    kandidati = []
+    for zapis in SeqIO.parse(put, "genbank"):
+        for f in zapis.features:
+            if f.type != "CDS" or "pseudo" in f.qualifiers:
+                continue
+            opis = " ".join(f.qualifiers.get("product", []) + f.qualifiers.get("gene", [])).lower()
+            if any(r in opis for r in SUMNJIVE_RECI):
+                continue
+            sekv = str(f.extract(zapis.seq))
+            if 300 <= len(sekv) <= 3000 and len(sekv) % 3 == 0:
+                ime = (f.qualifiers.get("gene") or f.qualifiers.get("locus_tag") or ["?"])[0]
+                kandidati.append((sekv, f"ecoli_{ime}"))
+    if len(kandidati) > BROJ_OBICNIH:
+        kandidati = [kandidati[i] for i in rng.choice(len(kandidati), BROJ_OBICNIH, replace=False)]
+    return kandidati
+
+
 def ucitaj_katalog():
     """Mapa: oznaka proteina -> (klasa antibiotika, genska familija)."""
     mapa = {}
@@ -121,6 +159,12 @@ def main():
         po_klasi[klasa].append((sekv, familija))
     print(f"Povezano sa katalogom: {sum(len(v) for v in po_klasi.values()):,} gena "
           f"({bez_klase:,} preskoceno: virulencija, stres ili prekratki)", flush=True)
+
+    # Obicni geni kao protivprimeri: svaki je svoja "familija", pa podela ostaje postena
+    obicni = obicni_geni(rng)
+    if obicni:
+        po_klasi[NIJE_REZISTENCIJA] = obicni
+        print(f"Dodato {len(obicni):,} obicnih gena iz E. coli K-12 kao protivprimera")
 
     # Zadrzi samo klase sa dovoljno razlicitih familija
     klase = sorted(k for k, v in po_klasi.items() if len({f for _, f in v}) >= NAJMANJE_FAMILIJA)

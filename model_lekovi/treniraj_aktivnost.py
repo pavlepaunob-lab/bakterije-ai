@@ -88,39 +88,66 @@ def osobine(mol):
 
 
 def ucitaj():
-    """CSV merenja -> po jedan red za svaki molekul (srednji MIC, aktivan ili ne)."""
-    po_molekulu = defaultdict(list)
+    """CSV merenja -> po jedan red za svaki molekul (aktivan ili ne).
+
+    Koriste se i merenja bez tacne vrednosti, jer i ona nose informaciju:
+      "> 128 ug/mL"  znaci da lek nije delovao ni na toj koncentraciji -> NEAKTIVAN
+      "<= 0.5 ug/mL" znaci da je delovao vec na toj koncentraciji      -> AKTIVAN
+    Takvo merenje se koristi samo kad je jednoznacno u odnosu na prag od PRAG_UM;
+    "> 2 uM" uz prag 10 uM ne govori nista, pa se preskace.
+    """
+    tacna = defaultdict(list)          # molekul -> tacno izmerene vrednosti
+    sigurno_neaktivan = set()
+    sigurno_aktivan = set()
     smiles = {}
-    ukupno, neupotrebljivo = 0, 0
+    ukupno = brojaci = 0
+    razlog = Counter()
     with open(ULAZ, encoding="utf-8") as f:
         for red in csv.DictReader(f):
             ukupno += 1
             s = red["canonical_smiles"]
-            if not s or red["standard_relation"] not in ("=", "~"):
-                neupotrebljivo += 1       # preskoci merenja tipa "> 64" bez tacne vrednosti
+            if not s:
+                razlog["bez strukture"] += 1
                 continue
             mol = Chem.MolFromSmiles(s)
             if mol is None or mol.GetNumHeavyAtoms() < 5:
-                neupotrebljivo += 1
+                razlog["neispravna ili premala struktura"] += 1
                 continue
             v = u_mikromolare(red["standard_value"], red["standard_units"], mol)
             if v is None or v > NAJVECI_MIC_UM:
-                neupotrebljivo += 1
+                razlog["nepoznata jedinica ili besmislena vrednost"] += 1
                 continue
             kljuc = red["molecule_chembl_id"]
-            po_molekulu[kljuc].append(v)
             smiles[kljuc] = s
-    print(f"Procitano {ukupno:,} merenja; {neupotrebljivo:,} preskoceno "
-          f"(nepoznata jedinica, nepotpuna vrednost ili neispravna struktura)")
+            odnos = red["standard_relation"]
+            if odnos in ("=", "~"):
+                tacna[kljuc].append(v)
+            elif odnos in (">", ">=") and v >= PRAG_UM:
+                sigurno_neaktivan.add(kljuc)
+                brojaci += 1
+            elif odnos in ("<", "<=") and v <= PRAG_UM:
+                sigurno_aktivan.add(kljuc)
+                brojaci += 1
+            else:
+                razlog["nepotpuna vrednost koja ne presuduje"] += 1
+    print(f"Procitano {ukupno:,} merenja.")
+    print(f"  iskorisceno bez tacne vrednosti (tipa '> 128'): {brojaci:,}")
+    for r, n in razlog.most_common():
+        print(f"  preskoceno, {r}: {n:,}")
 
     stavke = []
-    for kljuc, vrednosti in po_molekulu.items():
+    for kljuc in set(tacna) | sigurno_neaktivan | sigurno_aktivan:
+        if kljuc in tacna:
+            aktivan = int(median(tacna[kljuc]) <= PRAG_UM)   # tacna merenja imaju prednost
+        elif kljuc in sigurno_aktivan:
+            aktivan = 1
+        else:
+            aktivan = 0
         mol = Chem.MolFromSmiles(smiles[kljuc])
-        srednji = median(vrednosti)
-        skelet = MurckoScaffold.MurckoScaffoldSmiles(mol=mol) or "bez_skeleta"
         stavke.append({
-            "id": kljuc, "mic": srednji, "aktivan": int(srednji <= PRAG_UM),
-            "skelet": skelet, "x": osobine(mol),
+            "id": kljuc, "aktivan": aktivan,
+            "skelet": MurckoScaffold.MurckoScaffoldSmiles(mol=mol) or "bez_skeleta",
+            "x": osobine(mol),
         })
     return stavke
 
@@ -162,6 +189,40 @@ def oceni(naziv, trening, test):
     return max(redovi, key=lambda r: r[3])
 
 
+def domen_primenljivosti(trening, test, model, uzorak_otisaka):
+    """Proverava da li model radi losije na molekulima koji malo lice na trening.
+
+    Za svaki test molekul se nadje najveca Tanimoto slicnost sa trening molekulima,
+    pa se test podeli na opsege po toj slicnosti i u svakom se racuna AUC. Granica
+    domena se postavlja tamo gde AUC padne blizu nasumicnog pogadjanja.
+    """
+    Xte = np.array([s["x"] for s in test], dtype=np.float32)
+    yte = np.array([s["aktivan"] for s in test])
+    A = (Xte[:, :2048] > 0).astype(np.uint8)
+    presek = A @ uzorak_otisaka.T
+    unija = A.sum(1, keepdims=True) + uzorak_otisaka.sum(1)[None, :] - presek
+    slicnost = (presek / np.maximum(unija, 1)).max(1)
+    p = model.predict_proba(Xte)[:, 1]
+
+    print("\nDa li model radi losije na molekulima koji malo lice na trening:")
+    print(f"  {'slicnost':>14s} {'molekula':>9s} {'aktivnih':>9s} {'AUC':>7s}")
+    granice = [(0.0, 0.2), (0.2, 0.3), (0.3, 0.4), (0.4, 0.6), (0.6, 1.01)]
+    prva_dobra = None
+    for a, b in granice:
+        m = (slicnost >= a) & (slicnost < b)
+        if m.sum() < 30 or len(set(yte[m])) < 2:
+            print(f"  {a:.1f} - {b:.1f}      {int(m.sum()):>9,} {'':>9s} {'premalo':>7s}")
+            continue
+        auc = roc_auc_score(yte[m], p[m])
+        print(f"  {a:.1f} - {b:.1f}      {int(m.sum()):>9,} {100 * yte[m].mean():>8.1f}% {auc:>7.3f}")
+        if auc >= 0.70 and prva_dobra is None:
+            prva_dobra = a
+    prag = prva_dobra if prva_dobra is not None else 0.2
+    print(f"  -> granica domena postavljena na {prag:.2f} "
+          f"(ispod toga AUC pada ispod 0.70)")
+    return prag
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     if not ULAZ.exists():
@@ -184,8 +245,16 @@ def main():
     oceni("nasumicna (lazno dobra)", trening_n, test_n)
     ime, model, tacnost, auc = oceni("po skeletu molekula (postena)", trening_s, test_s)
 
+    # Nasumican uzorak trening otisaka (ne prvih N, jer su oni poredjani po velicini
+    # grupe skeleta, pa bi uzorak bio pristrasan). Sluzi za provedu domena u
+    # proveri_molekul.py i za racunanje granice ispod.
+    izbor = rng.choice(len(trening_s), min(12000, len(trening_s)), replace=False)
+    uzorak = np.array([(trening_s[i]["x"][:2048] > 0) for i in izbor], dtype=np.uint8)
+    prag_slicnosti = domen_primenljivosti(trening_s, test_s, model, uzorak)
+
     izlaz = OVDE / "model_aktivnosti.joblib"
-    joblib.dump({"model": model, "prag_um": PRAG_UM, "vrsta": ime}, izlaz, compress=3)
+    joblib.dump({"model": model, "prag_um": PRAG_UM, "vrsta": ime,
+                 "otisci_treninga": uzorak, "prag_slicnosti": prag_slicnosti}, izlaz, compress=3)
     print(f"\nSacuvan model: {ime}, AUC {auc:.3f} na podeli po skeletu")
     print(f"Fajl: {izlaz}")
 

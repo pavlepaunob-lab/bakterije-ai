@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 import joblib
+import numpy as np
 from rdkit import Chem, RDLogger
 
 RDLogger.DisableLog("rdApp.*")
@@ -34,11 +35,31 @@ PRIMERI = {
 }
 
 
-def proceni(model, smiles):
+PRAG_SLICNOSTI = 0.20   # rezervna vrednost; pravu racuna treniraj_aktivnost.py
+
+
+def slicnost_sa_treningom(x, otisci):
+    """Najveca Tanimoto slicnost sa bilo kojim molekulom iz treninga.
+
+    Model je ucio samo na jedinjenjima koja je neko testirao kao antibakterijska.
+    Za molekul koji ni na sta od toga ne lici procena nema osnova, pa se to kaze
+    umesto da se izbaci broj. U struci se to zove domen primenljivosti modela.
+    """
+    a = (x[:2048] > 0).astype(np.uint8)
+    presek = otisci @ a
+    unija = otisci.sum(1) + a.sum() - presek
+    return float(np.max(presek / np.maximum(unija, 1)))
+
+
+def proceni(paket, smiles):
     mol = Chem.MolFromSmiles(smiles)
     if mol is None:
         return None
-    return float(model.predict_proba([osobine(mol)])[0][1])
+    x = osobine(mol)
+    p = float(paket["model"].predict_proba([x])[0][1])
+    otisci = paket.get("otisci_treninga")
+    s = slicnost_sa_treningom(x, otisci) if otisci is not None else None
+    return p, s
 
 
 def main(argumenti):
@@ -47,20 +68,24 @@ def main(argumenti):
     if not put.exists():
         raise SystemExit(f"Nema modela: {put}\nPrvo pokreni treniraj_aktivnost.py")
     paket = joblib.load(put)
-    model, prag = paket["model"], paket["prag_um"]
-    print(f"Model: {paket['vrsta']}; aktivan znaci MIC <= {prag:g} uM protiv E. coli\n")
+    print(f"Model: {paket['vrsta']}; aktivan znaci MIC <= {paket['prag_um']:g} uM protiv E. coli")
+    prag_slic = paket.get("prag_slicnosti", PRAG_SLICNOSTI)
+    print(f"'slicnost' je najveca slicnost sa molekulima iz treninga; ispod {prag_slic:g} "
+          f"model nema osnova za procenu\n")
+    print(f"  {'procena':>8s} {'slicnost':>9s}   molekul")
 
-    if not argumenti or argumenti[0] == "--primeri":
-        for ime, smiles in PRIMERI.items():
-            p = proceni(model, smiles)
-            print(f"  {p * 100:6.1f} %   {ime}")
-    else:
-        for smiles in argumenti:
-            p = proceni(model, smiles)
-            if p is None:
-                print(f"  neispravan SMILES: {smiles[:60]}")
-            else:
-                print(f"  {p * 100:6.1f} %   {smiles[:60]}")
+    stavke = PRIMERI.items() if (not argumenti or argumenti[0] == "--primeri") \
+        else [(s, s) for s in argumenti]
+    for ime, smiles in stavke:
+        ishod = proceni(paket, smiles)
+        if ishod is None:
+            print(f"  {'-':>8s} {'-':>9s}   neispravan SMILES: {ime[:50]}")
+            continue
+        p, slic = ishod
+        if slic is not None and slic < prag_slic:
+            print(f"  {'van domena':>8s} {slic:>9.2f}   {ime[:50]}")
+        else:
+            print(f"  {p * 100:>7.1f} % {slic if slic is not None else 0:>9.2f}   {ime[:50]}")
     print("\nBroj je procena modela, a ne merenje. Model je treniran na jednoj bazi i gresi;")
     print("jedini dokaz aktivnosti je laboratorijsko merenje.")
 

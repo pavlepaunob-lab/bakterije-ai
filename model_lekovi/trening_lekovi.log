@@ -1,0 +1,34 @@
+Procitano 90,099 merenja.
+  iskorisceno bez tacne vrednosti (tipa '> 128'): 24,150
+  preskoceno, nepoznata jedinica ili besmislena vrednost: 3,301
+  preskoceno, bez strukture: 892
+  preskoceno, nepotpuna vrednost koja ne presuduje: 502
+  preskoceno, neispravna ili premala struktura: 27
+Razlicitih molekula: 45,959
+  aktivni (MIC <= 10 uM):  11,023 (24.0 %)
+  neaktivni:                  34,936
+  razlicitih skeleta:         13,962
+
+AUC je vaznija mera od tacnosti kad klase nisu ujednacene: 0.5 je nasumicno, 1.0 savrseno.
+
+Podela nasumicna (lazno dobra): 36,768 molekula za trening, 9,191 za test (24.0 % aktivnih u testu)
+  uvek najcesci odgovor      76.0%
+  logisticka regresija       82.4%   AUC 0.891
+  nasumicna suma             88.5%   AUC 0.945
+
+Podela po skeletu molekula (postena): 36,767 molekula za trening, 9,192 za test (24.3 % aktivnih u testu)
+  uvek najcesci odgovor      75.7%
+  logisticka regresija       75.8%   AUC 0.822
+  nasumicna suma             84.4%   AUC 0.888
+
+Da li model radi losije na molekulima koji malo lice na trening:
+        slicnost  molekula  aktivnih     AUC
+  0.0 - 0.2             25           premalo
+  0.2 - 0.3            633     11.4%   0.668
+  0.3 - 0.4          1,099     13.1%   0.701
+  0.4 - 0.6          2,614     18.8%   0.859
+  0.6 - 1.0          4,821     31.5%   0.917
+  -> granica domena postavljena na 0.30 (ispod toga AUC pada ispod 0.70)
+
+Sacuvan model: nasumicna suma, AUC 0.888 na podeli po skeletu
+Fajl: C:\Users\miros\bioinf\model_lekovi\model_aktivnosti.joblib

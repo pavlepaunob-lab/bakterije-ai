@@ -56,7 +56,8 @@ def _ucitaj_dodatne():
         sys.path.insert(0, str(KOREN / "model_lekovi"))
         paket = joblib.load(KOREN / "model_lekovi" / "model_aktivnosti.joblib")
         from treniraj_aktivnost import osobine as osobine_molekula
-        molekul = (paket["model"], paket["prag_um"], osobine_molekula, Chem)
+        from proveri_molekul import PRAG_SLICNOSTI, slicnost_sa_treningom
+        molekul = (paket, osobine_molekula, Chem, PRAG_SLICNOSTI, slicnost_sa_treningom)
     except Exception as greska:
         print(f"  (model aktivnosti molekula nije ucitan: {greska})")
     return gen, molekul
@@ -86,11 +87,18 @@ def klasa_gena(sekvenca):
 def aktivnost(smiles):
     if MOLEKUL is None:
         return {"greska": "Model aktivnosti nije istreniran (treniraj_aktivnost.py)."}
-    model, prag, f, Chem = MOLEKUL
+    paket, f, Chem, prag_slic, slicnost = MOLEKUL
     mol = Chem.MolFromSmiles(smiles.strip())
     if mol is None:
         return {"greska": "SMILES nije ispravan."}
-    return {"p": float(model.predict_proba([f(mol)])[0][1]), "prag": prag}
+    x = f(mol)
+    otisci = paket.get("otisci_treninga")
+    slic = slicnost(x, otisci) if otisci is not None else None
+    odgovor = {"p": float(paket["model"].predict_proba([x])[0][1]),
+               "prag": paket["prag_um"], "slicnost": slic}
+    if slic is not None and slic < prag_slic:
+        odgovor["van_domena"] = True
+    return odgovor
 
 
 def prepoznaj(sekvenca):
@@ -213,7 +221,12 @@ async function pitajMol(){
   const r = await (await fetch('/molekul',{method:'POST',body:JSON.stringify({smiles:document.getElementById('smiles').value})})).json();
   const c = document.getElementById('rezmol');
   if(r.greska){ c.textContent = r.greska; return; }
-  c.innerHTML = `<div class="red"><div class="ime">verovatnoca da deluje (MIC &le; ${r.prag} &micro;M)</div><div class="traka"><div style="width:${(r.p*100).toFixed(1)}%"></div></div><div class="pct">${(r.p*100).toFixed(1)} %</div></div><p class="sitno">Procena modela, ne merenje.</p>`;
+  let dodatak = r.slicnost === null ? '' : `<p class="sitno">Slicnost sa najblizim molekulom iz treninga: ${r.slicnost.toFixed(2)}.</p>`;
+  if(r.van_domena){
+    c.innerHTML = `<div class="red"><div class="ime">van domena modela</div></div><p class="sitno">Ovaj molekul ne lici ni na sta na cemu je model ucio, pa procena ne bi imala osnova. Model je video samo jedinjenja koja je neko testirao kao antibakterijska.</p>` + dodatak;
+    return;
+  }
+  c.innerHTML = `<div class="red"><div class="ime">verovatnoca da deluje (MIC &le; ${r.prag} &micro;M)</div><div class="traka"><div style="width:${(r.p*100).toFixed(1)}%"></div></div><div class="pct">${(r.p*100).toFixed(1)} %</div></div><p class="sitno">Procena modela, ne merenje.</p>` + dodatak;
 }
 </script></body></html>"""
 
