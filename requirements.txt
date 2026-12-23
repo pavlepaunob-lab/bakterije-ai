@@ -1,0 +1,6 @@
+numpy
+scikit-learn
+joblib
+biopython
+# PyTorch: za graficku karticu (NVIDIA) instalirati posebno, vidi README.md
+torch

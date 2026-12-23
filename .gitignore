@@ -1,0 +1,8 @@
+# Python okruzenje i preuzeti instalacioni fajlovi (veliki, ponovo se instaliraju)
+.venv/
+preuzimanja/
+__pycache__/
+*.pyc
+
+# Genomi su javni podaci sa NCBI-ja; preuzimaju se skriptom preuzmi_genome.py
+genomi/

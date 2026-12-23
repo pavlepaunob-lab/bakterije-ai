@@ -1,0 +1,59 @@
+Uredjaj: cuda (NVIDIA GeForce RTX 3060 Laptop GPU)
+Parametara u mrezi: 1,631,398
+korak    500/20000  gubitak 0.853  provera 150 bp 64.27%  500 bp 74.10%  (28 s)
+korak   1000/20000  gubitak 0.609  provera 150 bp 68.00%  500 bp 78.43%  (55 s)
+korak   1500/20000  gubitak 0.536  provera 150 bp 58.60%  500 bp 62.83%  (85 s)
+korak   2000/20000  gubitak 0.531  provera 150 bp 69.90%  500 bp 84.10%  (117 s)
+korak   2500/20000  gubitak 0.503  provera 150 bp 72.37%  500 bp 79.87%  (149 s)
+korak   3000/20000  gubitak 0.504  provera 150 bp 75.17%  500 bp 86.20%  (186 s)
+korak   3500/20000  gubitak 0.482  provera 150 bp 78.10%  500 bp 90.50%  (219 s)
+korak   4000/20000  gubitak 0.479  provera 150 bp 78.77%  500 bp 89.93%  (251 s)
+korak   4500/20000  gubitak 0.456  provera 150 bp 78.03%  500 bp 90.00%  (284 s)
+korak   5000/20000  gubitak 0.452  provera 150 bp 75.43%  500 bp 85.47%  (318 s)
+korak   5500/20000  gubitak 0.444  provera 150 bp 77.50%  500 bp 90.67%  (355 s)
+korak   6000/20000  gubitak 0.413  provera 150 bp 78.23%  500 bp 90.90%  (390 s)
+korak   6500/20000  gubitak 0.419  provera 150 bp 78.47%  500 bp 91.03%  (425 s)
+korak   7000/20000  gubitak 0.425  provera 150 bp 78.50%  500 bp 92.40%  (458 s)
+korak   7500/20000  gubitak 0.399  provera 150 bp 79.23%  500 bp 91.53%  (492 s)
+korak   8000/20000  gubitak 0.380  provera 150 bp 80.73%  500 bp 93.10%  (527 s)
+korak   8500/20000  gubitak 0.366  provera 150 bp 80.20%  500 bp 92.83%  (563 s)
+korak   9000/20000  gubitak 0.367  provera 150 bp 81.20%  500 bp 93.77%  (599 s)
+korak   9500/20000  gubitak 0.361  provera 150 bp 78.93%  500 bp 92.37%  (634 s)
+korak  10000/20000  gubitak 0.335  provera 150 bp 81.47%  500 bp 93.67%  (672 s)
+korak  10500/20000  gubitak 0.331  provera 150 bp 80.00%  500 bp 92.90%  (710 s)
+korak  11000/20000  gubitak 0.309  provera 150 bp 80.07%  500 bp 92.57%  (750 s)
+korak  11500/20000  gubitak 0.300  provera 150 bp 81.00%  500 bp 93.47%  (789 s)
+korak  12000/20000  gubitak 0.305  provera 150 bp 79.33%  500 bp 92.63%  (828 s)
+korak  12500/20000  gubitak 0.284  provera 150 bp 80.90%  500 bp 93.57%  (869 s)
+korak  13000/20000  gubitak 0.272  provera 150 bp 80.73%  500 bp 92.60%  (907 s)
+korak  13500/20000  gubitak 0.267  provera 150 bp 80.33%  500 bp 93.03%  (946 s)
+korak  14000/20000  gubitak 0.261  provera 150 bp 80.37%  500 bp 92.17%  (986 s)
+korak  14500/20000  gubitak 0.250  provera 150 bp 79.87%  500 bp 92.53%  (1028 s)
+korak  15000/20000  gubitak 0.229  provera 150 bp 80.67%  500 bp 92.97%  (1072 s)
+korak  15500/20000  gubitak 0.244  provera 150 bp 80.77%  500 bp 93.00%  (1115 s)
+korak  16000/20000  gubitak 0.237  provera 150 bp 81.10%  500 bp 93.00%  (1159 s)
+korak  16500/20000  gubitak 0.231  provera 150 bp 80.77%  500 bp 92.93%  (1203 s)
+korak  17000/20000  gubitak 0.225  provera 150 bp 80.87%  500 bp 93.10%  (1246 s)
+korak  17500/20000  gubitak 0.244  provera 150 bp 80.57%  500 bp 93.37%  (1288 s)
+korak  18000/20000  gubitak 0.218  provera 150 bp 80.83%  500 bp 92.93%  (1331 s)
+korak  18500/20000  gubitak 0.223  provera 150 bp 80.70%  500 bp 92.83%  (1373 s)
+korak  19000/20000  gubitak 0.217  provera 150 bp 80.63%  500 bp 93.07%  (1423 s)
+korak  19500/20000  gubitak 0.209  provera 150 bp 80.90%  500 bp 93.13%  (1466 s)
+korak  20000/20000  gubitak 0.231  provera 150 bp 80.53%  500 bp 93.00%  (1505 s)
+
+Tacnost na test delu genoma (poslednjih 20 %, nije koriscen ni za trening ni za proveru):
+    100 bp  12,000 fragmenata   71.03%
+    150 bp  12,000 fragmenata   79.22%
+    300 bp  12,000 fragmenata   88.00%
+    500 bp  10,735 fragmenata   92.20%
+   2000 bp   2,899 fragmenata   97.48%
+
+Matrica zabune za 150 bp (redovi = stvarna vrsta, kolone = predvidjena):
+  Kuenenia stuttgartiensis (anamoks)   [1696, 12, 28, 189, 67, 8]
+  Accumulibacter phosphatis (fosfor)   [7, 1470, 182, 24, 68, 249]
+  Nitrospira inopinata (komamoks)      [23, 131, 1666, 48, 71, 61]
+  Vibrio natriegens                    [143, 9, 21, 1527, 299, 1]
+  Halomonas bluephagenesis             [71, 31, 36, 317, 1520, 25]
+  Cupriavidus necator                  [6, 202, 90, 21, 54, 1627]
+
+Model sacuvan: C:\Users\miros\bioinf\model_bakterije\model_cnn.pt
