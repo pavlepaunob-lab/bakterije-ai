@@ -45,10 +45,28 @@ Kolona "Samo GC sadržaj" je najjednostavnije moguće poređenje: model koji gle
 
 Greške prate GC sadržaj: model najčešće meša *Vibrio* sa *Halomonas* i *Accumulibacter* sa *Cupriavidus*, jer imaju sličan sastav DNK.
 
+## Da li model prepoznaje vrstu ili samo soj na kom je učio
+
+Model je treniran na po jednom soju svake vrste, pa se postavlja pitanje da li je naučio šta je zajedničko vrsti ili samo kako izgleda baš taj soj. To je provereno na genomima **drugih sojeva**, koje model nikad nije video (`preuzmi_druge_sojeve.py`, pa `model_bakterije/proveri_drugi_soj.py`):
+
+| Vrsta | Drugi soj | 150 bp | 500 bp | 2000 bp |
+|---|---|---|---|---|
+| *Vibrio natriegens* | CCUG 16371 | 80,4 % | 94,8 % | 99,1 % |
+| | *soj iz treninga* | *82,0 %* | *95,4 %* | *99,1 %* |
+| *Cupriavidus necator* | N-1 | 79,0 % | 93,3 % | 98,4 % |
+| | *soj iz treninga* | *82,1 %* | *96,6 %* | *99,5 %* |
+| *Kuenenia stuttgartiensis* | CSTR1 | 89,1 % | 98,6 % | 99,4 % |
+| | *soj iz treninga* | *90,4 %* | *97,7 %* | *99,6 %* |
+
+Pad je svega 1 do 3 procentna poena, a kod *Kuenenia* na 500 bp model je na novom soju čak nešto bolji. **Model je dakle naučio obeležja vrste, a ne jednog soja.**
+
+To je u suprotnosti sa onim što se na početku očekivalo i ima praktičnu posledicu: dodavanje još sojeva po vrsti ne bi mnogo pomoglo, jer problem nije u raznovrsnosti sojeva nego u tome koliko informacije uopšte stane u kratak komad DNK.
+
+Provera postoji samo za tri od šest vrsta: za *Accumulibacter phosphatis* i *Halomonas bluephagenesis* u javnim bazama nema drugog kompletnog genoma, a za *Nitrospira inopinata* nema drugog soja.
+
 ## Ograničenja
 
 - Model zna samo ovih šest vrsta. Svaku drugu DNK svrstaće u jednu od njih, čak i kad nije nijedna.
-- Treniran je i testiran na jednom soju po vrsti (na različitim delovima istog genoma). Na drugim sojevima iste vrste nije proveren.
 - Kratak komad DNK nosi ograničenu količinu informacije, pa tačnost na 100 do 150 slova ne može biti blizu 100 %.
 - Ovo je projekat za učenje, a ne alat za laboratoriju. Za ozbiljnu upotrebu postoje alati kao Kraken2 i GTDB-Tk.
 
@@ -87,6 +105,8 @@ Iz komandne linije, iz foldera `model_bakterije`:
 | `model_bakterije/model.joblib` | Istrenirana verzija 1 |
 | `model_bakterije/model_cnn.pt` | Istrenirana verzija 2 |
 | `model_bakterije/trening_cnn.log` | Zapis toka treniranja verzije 2 |
+| `model_bakterije/proveri_drugi_soj.py` | Provera na sojevima koje model nije video |
+| `preuzmi_druge_sojeve.py` | Preuzima genome drugih sojeva za tu proveru |
 | `skripte/pregled_genoma.py` | Osnovni pregled genoma iz GenBank fajla (dužina, GC, broj gena) |
 
 Za druga dva projekta vidi `model_rezistencija/README.md` i `model_lekovi/README.md`.
