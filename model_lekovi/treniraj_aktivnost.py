@@ -31,6 +31,9 @@ RDLogger.DisableLog("rdApp.*")
 OVDE = Path(__file__).resolve().parent
 ULAZ = OVDE / "podaci" / "ecoli_mic.csv"
 PRAG_UM = 10.0        # molekul se racuna kao aktivan ako je MIC <= 10 mikromolara
+PROTIVPRIMERI = Path(__file__).resolve().parent / "podaci" / "protivprimeri.csv"
+TEZINA_PROTIVPRIMERA = 60.0   # koliko merenja "vredi" jedan pretpostavljeni protivprimer
+KOFEIN = "Cn1cnc2c1c(=O)n(C)c(=O)n2C"   # nezavisna provera; nije na spisku protivprimera
 NAJVECI_MIC_UM = 1e6  # ocigledne greske u bazi se izbacuju
 SEME = 0
 
@@ -166,9 +169,10 @@ def podeli_po_skeletu(stavke):
     return trening, test
 
 
-def oceni(naziv, trening, test):
-    Xtr = np.array([s["x"] for s in trening], dtype=np.float32)
-    ytr = np.array([s["aktivan"] for s in trening])
+def oceni(naziv, trening, test, dodatni=(), tezina=1.0):
+    Xtr = np.array([s["x"] for s in trening + list(dodatni)], dtype=np.float32)
+    ytr = np.array([s["aktivan"] for s in trening + list(dodatni)])
+    w = np.concatenate([np.ones(len(trening)), np.full(len(dodatni), tezina)])
     Xte = np.array([s["x"] for s in test], dtype=np.float32)
     yte = np.array([s["aktivan"] for s in test])
     najcesca = Counter(ytr).most_common(1)[0][0]
@@ -178,7 +182,7 @@ def oceni(naziv, trening, test):
         ("nasumicna suma", RandomForestClassifier(n_estimators=300, min_samples_leaf=2,
                                                   class_weight="balanced", random_state=SEME, n_jobs=2)),
     ):
-        model.fit(Xtr, ytr)
+        model.fit(Xtr, ytr, sample_weight=w)
         p = model.predict_proba(Xte)[:, 1]
         redovi.append((ime, model, accuracy_score(yte, p >= 0.5), roc_auc_score(yte, p)))
     print(f"\nPodela {naziv}: {len(trening):,} molekula za trening, {len(test):,} za test "
@@ -187,6 +191,30 @@ def oceni(naziv, trening, test):
     for ime, _, t, auc in redovi:
         print(f"  {ime:24s} {t * 100:6.1f}%   AUC {auc:.3f}")
     return max(redovi, key=lambda r: r[3])
+
+
+def ucitaj_protivprimere(rng):
+    """Obicna jedinjenja sa PubChem-a (preuzmi_protivprimere.py).
+
+    Ovo nisu merenja nego pretpostavka da obicni secer ili aminokiselina ne
+    zaustavljaju rast bakterije. Zato pola ide u trening, a pola se cuva kao
+    nezavisna provera, i zato se nikad ne mesaju sa pravim test skupom:
+    tacnost na izmisljenim oznakama ne bi nista znacila.
+    """
+    if not PROTIVPRIMERI.exists():
+        return [], []
+    stavke = []
+    with open(PROTIVPRIMERI, encoding="utf-8") as f:
+        for red in csv.DictReader(f):
+            mol = Chem.MolFromSmiles(red["smiles"])
+            if mol is None or mol.GetNumHeavyAtoms() < 5:
+                continue
+            stavke.append({"id": red["ime"], "aktivan": 0, "skelet": "protivprimer",
+                           "x": osobine(mol)})
+    izmesano = rng.permutation(len(stavke))
+    pola = len(stavke) // 2
+    return ([stavke[i] for i in izmesano[:pola]],
+            [stavke[i] for i in izmesano[pola:]])
 
 
 def domen_primenljivosti(trening, test, model, uzorak_otisaka):
@@ -241,9 +269,31 @@ def main():
     test_n = [stavke[i] for i in izmesano[:granica]]
     trening_n = [stavke[i] for i in izmesano[granica:]]
 
+    pp_trening, pp_provera = ucitaj_protivprimere(rng)
+    if pp_trening:
+        print(f"\nProtivprimeri (obicna jedinjenja sa PubChem-a): "
+              f"{len(pp_trening)} u trening, {len(pp_provera)} za nezavisnu proveru")
+
     print("\nAUC je vaznija mera od tacnosti kad klase nisu ujednacene: 0.5 je nasumicno, 1.0 savrseno.")
     oceni("nasumicna (lazno dobra)", trening_n, test_n)
-    ime, model, tacnost, auc = oceni("po skeletu molekula (postena)", trening_s, test_s)
+    ime0, model0, _, auc0 = oceni("po skeletu molekula (postena)", trening_s, test_s)
+
+    model, ime, auc = model0, ime0, auc0
+    if pp_trening:
+        ime, model, _, auc = oceni("po skeletu + protivprimeri", trening_s, test_s,
+                                   pp_trening, TEZINA_PROTIVPRIMERA)
+        Xpp = np.array([s["x"] for s in pp_provera], dtype=np.float32)
+        kof = np.array([osobine(Chem.MolFromSmiles(KOFEIN))], dtype=np.float32)
+        print("\nSta su protivprimeri promenili:")
+        print(f"  {'':34s} {'bez njih':>10s} {'sa njima':>10s}")
+        print(f"  {'AUC na pravom testu (postena)':34s} {auc0:>10.3f} {auc:>10.3f}")
+        print(f"  {'prosek na obicnim jedinjenjima':34s} "
+              f"{model0.predict_proba(Xpp)[:, 1].mean() * 100:>9.1f}% "
+              f"{model.predict_proba(Xpp)[:, 1].mean() * 100:>9.1f}%")
+        print(f"  {'kofein (nije bio na spisku)':34s} "
+              f"{model0.predict_proba(kof)[0][1] * 100:>9.1f}% "
+              f"{model.predict_proba(kof)[0][1] * 100:>9.1f}%")
+        print("  (prva dva reda treba da ostanu isti odnosno da padnu; AUC ne sme da padne)")
 
     # Nasumican uzorak trening otisaka (ne prvih N, jer su oni poredjani po velicini
     # grupe skeleta, pa bi uzorak bio pristrasan). Sluzi za provedu domena u

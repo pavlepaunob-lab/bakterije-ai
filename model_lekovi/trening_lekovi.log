@@ -9,26 +9,40 @@ Razlicitih molekula: 45,959
   neaktivni:                  34,936
   razlicitih skeleta:         13,962
 
+Protivprimeri (obicna jedinjenja sa PubChem-a): 63 u trening, 63 za nezavisnu proveru
+
 AUC je vaznija mera od tacnosti kad klase nisu ujednacene: 0.5 je nasumicno, 1.0 savrseno.
 
-Podela nasumicna (lazno dobra): 36,768 molekula za trening, 9,191 za test (24.0 % aktivnih u testu)
-  uvek najcesci odgovor      76.0%
-  logisticka regresija       82.4%   AUC 0.891
-  nasumicna suma             88.5%   AUC 0.945
+Podela nasumicna (lazno dobra): 36,768 molekula za trening, 9,191 za test (24.5 % aktivnih u testu)
+  uvek najcesci odgovor      75.5%
+  logisticka regresija       82.4%   AUC 0.889
+  nasumicna suma             88.1%   AUC 0.942
 
-Podela po skeletu molekula (postena): 36,767 molekula za trening, 9,192 za test (24.3 % aktivnih u testu)
-  uvek najcesci odgovor      75.7%
-  logisticka regresija       75.8%   AUC 0.822
-  nasumicna suma             84.4%   AUC 0.888
+Podela po skeletu molekula (postena): 36,767 molekula za trening, 9,192 za test (24.4 % aktivnih u testu)
+  uvek najcesci odgovor      75.6%
+  logisticka regresija       75.9%   AUC 0.815
+  nasumicna suma             84.2%   AUC 0.885
+
+Podela po skeletu + protivprimeri: 36,767 molekula za trening, 9,192 za test (24.4 % aktivnih u testu)
+  uvek najcesci odgovor      75.6%
+  logisticka regresija       75.1%   AUC 0.815
+  nasumicna suma             83.8%   AUC 0.884
+
+Sta su protivprimeri promenili:
+                                       bez njih   sa njima
+  AUC na pravom testu (postena)           0.885      0.884
+  prosek na obicnim jedinjenjima          19.8%      11.6%
+  kofein (nije bio na spisku)             54.0%      37.2%
+  (prva dva reda treba da ostanu isti odnosno da padnu; AUC ne sme da padne)
 
 Da li model radi losije na molekulima koji malo lice na trening:
         slicnost  molekula  aktivnih     AUC
-  0.0 - 0.2             25           premalo
-  0.2 - 0.3            633     11.4%   0.668
-  0.3 - 0.4          1,099     13.1%   0.701
-  0.4 - 0.6          2,614     18.8%   0.859
-  0.6 - 1.0          4,821     31.5%   0.917
-  -> granica domena postavljena na 0.30 (ispod toga AUC pada ispod 0.70)
+  0.0 - 0.2             16           premalo
+  0.2 - 0.3            616     11.4%   0.651
+  0.3 - 0.4          1,099     12.2%   0.695
+  0.4 - 0.6          2,631     19.0%   0.856
+  0.6 - 1.0          4,830     31.7%   0.913
+  -> granica domena postavljena na 0.40 (ispod toga AUC pada ispod 0.70)
 
-Sacuvan model: nasumicna suma, AUC 0.888 na podeli po skeletu
+Sacuvan model: nasumicna suma, AUC 0.884 na podeli po skeletu
 Fajl: C:\Users\miros\bioinf\model_lekovi\model_aktivnosti.joblib

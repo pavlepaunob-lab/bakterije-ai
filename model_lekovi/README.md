@@ -34,9 +34,9 @@ Zato se koristi standardna podela po Bemis-Murcko skeletu: grupe molekula sa ist
 |---|---|---|---|
 | logistička regresija | nasumična (lažno dobra) | 82,6 % | 0,893 |
 | nasumična šuma | nasumična (lažno dobra) | 88,5 % | 0,943 |
-| logistička regresija | po skeletu (poštena) | 75,8 % | 0,822 |
-| **nasumična šuma** | **po skeletu (poštena)** | **84,4 %** | **0,888** |
-| uvek najčešći odgovor | po skeletu | 75,7 % | |
+| logistička regresija | po skeletu (poštena) | 75,9 % | 0,815 |
+| **nasumična šuma** | **po skeletu (poštena)** | **83,8 %** | **0,884** |
+| uvek najčešći odgovor | po skeletu | 75,6 % | |
 
 Prva verzija, bez merenja kakva su „> 128", imala je AUC 0,845 na poštenoj podeli. Dodavanje tih 24.150 merenja podiglo ga je na 0,888.
 
@@ -57,7 +57,30 @@ Model je učio samo na jedinjenjima koja je neko testirao kao antibakterijska. Z
 
 Vidi se da model radi znatno lošije na molekulima koji malo liče na trening. Granica domena je zato postavljena na **0,30**, jer ispod nje AUC pada ispod 0,70. Za molekul ispod granice alat ispiše „van domena" umesto broja.
 
-Granica nije izmišljena nego izračunata iz ovih merenja; računa se ponovo pri svakom treniranju.
+Granica nije izmišljena nego izračunata iz ovih merenja; računa se ponovo pri svakom treniranju. Treba znati i da je opseg 0,3 do 0,4 granični slučaj, sa AUC oko 0,70, pa granica između 0,30 i 0,40 varira od treninga do treninga.
+
+## Protivprimeri: pokušaj da se reši problem kofeina
+
+Model je učio samo na jedinjenjima koja je neko testirao kao antibakterijska, pa je obične molekule ocenjivao nasumično. Zato je dodato **133 svakodnevnih jedinjenja** čije strukture skripta `preuzmi_protivprimere.py` uzima sa PubChem-a: šećeri, aminokiseline, vitamini, masne kiseline, nukleinske baze, metaboliti, biljni mirisi i aditivi.
+
+**Ovo nisu merenja.** Niko nije izmerio da glukoza ne deluje na *E. coli*, nego se to pretpostavlja. Zbog toga su uzete tri mere opreza:
+
+- polovina ide u trening, polovina ostaje kao nezavisna provera
+- u pravi test skup se ne mešaju nikad, jer tačnost na izmišljenim oznakama ne bi ništa značila
+- sa spiska su izbačena jedinjenja za koja se zna da imaju antibakterijsko dejstvo iako su svakodnevna: timol, karvakrol, eugenol, cimetaldehid, alicin, benzoeva i sorbinska kiselina
+- kofein i srodni metilksantini namerno nisu na spisku, da bi kofein ostao nezavisna provera
+
+Rezultat:
+
+| | Bez protivprimera | Sa protivprimerima |
+|---|---|---|
+| AUC na pravom testu (poštena podela) | 0,885 | 0,884 |
+| Prosek na običnim jedinjenjima (nezavisna polovina) | 19,8 % | 11,6 % |
+| Kofein (nije bio na spisku) | 54,0 % | **37,2 %** |
+
+Dakle: prava tačnost modela nije stradala, obična jedinjenja dobijaju upola niže ocene, a kofein je pao sa 54 % na 37 %.
+
+**Problem je ublažen, ali nije rešen.** Udeo aktivnih u podacima je 24 %, pa kofein sa 37 % i dalje stoji iznad proseka, iako nema nikakvo antibakterijsko dejstvo. Da bi se to zaista rešilo, trebala bi prava merenja za obična jedinjenja, kakvih gotovo da nema, jer niko ne testira kofein kao antibiotik.
 
 ## Provera na poznatim jedinjenjima
 
@@ -67,19 +90,19 @@ Granica nije izmišljena nego izračunata iz ovih merenja; računa se ponovo pri
 
 | Jedinjenje | Procena | Sličnost | Komentar |
 |---|---|---|---|
-| ciprofloksacin | 99,3 % | 0,92 | tačno, hinolon koji zaista deluje na *E. coli* |
-| tetraciklin | 71,6 % | 0,56 | tačno |
-| ampicilin | 33,6 % | 1,00 | nisko; ampicilin deluje na osetljive sojeve, ali je rezistencija česta |
-| kofein | 50,1 % | 0,57 | **pogrešno**, vidi ograničenja |
-| glukoza | 17,2 % | 0,50 | niska vrednost, kako i treba |
+| ciprofloksacin | 99,6 % | 1,00 | tačno, hinolon koji zaista deluje na *E. coli* |
+| tetraciklin | 75,0 % | 0,56 | tačno |
+| ampicilin | 36,1 % | 0,76 | nisko; ampicilin deluje na osetljive sojeve, ali je rezistencija česta |
+| kofein | 37,2 % | 0,46 | i dalje previsoko, ali bolje nego 54 % pre protivprimera |
+| glukoza | 0,3 % | 0,42 | tačno, ali glukoza **jeste** bila na spisku protivprimera, pa ovo nije nezavisan dokaz |
 
 ## Ograničenja, i jedno ozbiljno
 
-**Model i dalje ne ume da prepozna da nešto uopšte nije antibiotik.** Kofein dobija 50,1 %, iako nema nikakvo antibakterijsko dejstvo.
+**Model i dalje precenjuje jedinjenja koja uopšte nisu antibiotici**, samo manje nego ranije. Kofein je sa 54 % pao na 37,2 %, što je i dalje iznad proseka od 24 %.
 
-Provera domena ovde **ne pomaže**, i to je važno reći otvoreno. Kofein ima sličnost 0,57 sa trening molekulima, znatno iznad granice od 0,30, jer je purin, a mnoga testirana antibakterijska jedinjenja sadrže slične azotne prstenove. Dakle kofein nije „čudan" molekul za ovaj model, nego molekul koji model jednostavno pogrešno oceni. To je prava greška modela, a ne pitanje domena.
+Provera domena tu **ne pomaže**: kofein ima sličnost 0,46 sa trening molekulima, iznad granice, jer je purin, a mnoga testirana antibakterijska jedinjenja sadrže slične azotne prstenove. Kofein dakle nije „čudan" molekul za ovaj model, nego molekul koji model prosto pogrešno oceni.
 
-Da bi se to rešilo, trebali bi pravi protivprimeri: obična jedinjenja za koja je izmereno da ne deluju. Takvih merenja gotovo da nema, jer niko ne testira kofein kao antibiotik.
+Deo protivprimera je pretpostavka, a ne merenje, pa se na njih ne treba oslanjati više nego što zaslužuju.
 
 Ostalo:
 
